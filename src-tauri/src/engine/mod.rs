@@ -15,6 +15,7 @@ pub mod supervisor;
 pub mod youtube_probe;
 pub mod tgproxy;
 pub mod outline;
+pub mod outline_split;
 pub mod transport;
 pub use events::{EventSink, NullSink, SinkSlot, TauriSink};
 pub use logger::FileLogger;
@@ -24,6 +25,7 @@ pub use speedtest::{run_youtube_speedtest, SpeedtestResult};
 pub use supervisor::{LogEntry, Supervisor, SupervisorState, SupervisorStatus};
 pub use tgproxy::{TgProxyManager, TgProxyStatus};
 pub use outline::{OutlineManager, OutlineStatus};
+pub use outline_split::{domain_in_antidpi_list, domain_in_outline_list, domain_in_exclude_list, pid_in_outline_split, resolve_channel};
 pub use transport::{
     apply_active_transport, global_registry, validate_transport_config_json, DomainFrontingTransport,
     Transport, TransportAvailability, TransportConfig, TransportDescriptor, TransportError,
