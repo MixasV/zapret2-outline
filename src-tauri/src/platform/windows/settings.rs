@@ -40,6 +40,46 @@ pub enum AppSplitMode {
     Blocklist,
 }
 
+/// Which channel is the default for unspecified traffic (apps and domains).
+/// Mirrors AppSplitMode's allowlist/blocklist semantics but across BOTH the
+/// per-app list and the domain lists, and adds an "off" where neither channel
+/// intercepts (plain system traffic).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum OutlineMode {
+    #[default]
+    Off,
+    /// AntiDPI is the default channel; listed apps/domains ride Outline.
+    AntidpiPriority,
+    /// Outline is the default channel; listed apps/domains ride AntiDPI.
+    OutlinePriority,
+}
+
+/// One stored Outline server key (`ss://...`).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OutlineServer {
+    /// Stable id, e.g. "outline-1700000000".
+    pub id: String,
+    /// Display name chosen by the user.
+    pub label: String,
+    /// The raw `ss://` URI (cipher:password@host:port), DPAPI-encrypted at rest.
+    pub ss_url: String,
+    /// Last known reachability (from "check all keys"); None = not checked.
+    #[serde(default)]
+    pub last_check: Option<OutlineCheckResult>,
+}
+
+/// Result of a single Outline key reachability check (real ss handshake).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OutlineCheckResult {
+    /// Unix seconds the check ran.
+    pub checked_at: u64,
+    /// True when a real Shadowsocks handshake to host:port succeeded.
+    pub reachable: bool,
+    /// Human-readable detail on failure ("timeout", "handshake failed", ...).
+    pub detail: String,
+}
+
 impl Default for SplitTunnelMode {
     fn default() -> Self {
         SplitTunnelMode::Full
@@ -93,6 +133,27 @@ pub struct AppSettings {
     /// List of executable paths (lowercase) for per-app split tunneling.
     #[serde(default)]
     pub app_split_list: Vec<String>,
+    /// Outline integration: stored server keys (ss://), mode, per-app list,
+    /// and per-domain lists. All default to off/empty so every pre-Outline
+    /// settings file stays loadable (same `#[serde(default)]` contract the
+    /// rest of this struct relies on).
+    #[serde(default)]
+    pub outline_servers: Vec<OutlineServer>,
+    #[serde(default)]
+    pub outline_mode: OutlineMode,
+    /// Apps (lowercase exe paths) that ride the *non-default* channel under
+    /// the current OutlineMode. Mirrors app_split_list's shape/semantics.
+    #[serde(default)]
+    pub outline_split_list: Vec<String>,
+    /// Domains (suffixes) that must ride the AntiDPI channel.
+    #[serde(default)]
+    pub antidpi_domains: Vec<String>,
+    /// Domains (suffixes) that must ride the Outline channel.
+    #[serde(default)]
+    pub outline_domains: Vec<String>,
+    /// Domains excluded from BOTH channels (gosuslugi etc.) — plain traffic.
+    #[serde(default)]
+    pub outline_exclude_domains: Vec<String>,
     /// User-defined domains for Split-DNS (added to the built-in NRPT list).
     #[serde(default)]
     pub dns_split_custom_domains: Vec<String>,
@@ -276,6 +337,12 @@ impl Default for AppSettings {
             custom_dns: Vec::new(),
             app_split_mode: AppSplitMode::Disabled,
             app_split_list: Vec::new(),
+            outline_servers: Vec::new(),
+            outline_mode: OutlineMode::Off,
+            outline_split_list: Vec::new(),
+            antidpi_domains: Vec::new(),
+            outline_domains: Vec::new(),
+            outline_exclude_domains: Vec::new(),
             dns_split_custom_domains: Vec::new(),
             smart_hosts_enabled: false,
             smart_hosts_sources: default_smart_hosts_sources(),
