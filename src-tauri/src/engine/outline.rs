@@ -174,7 +174,6 @@ impl OutlineManager {
         let servers = self.servers.clone();
         let state = self.listener_state.clone();
         let err = self.last_error.clone();
-        let trip = self.trip_count.clone();
         let task = tokio::spawn(async move {
             *state.write() = SupervisorState::Running;
             loop {

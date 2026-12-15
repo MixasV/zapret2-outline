@@ -553,6 +553,20 @@ fn read_settings_from_disk(path: &Path) -> AppSettings {
     settings
 }
 
+/// Linux has no DPAPI; the Outline `ss://` key is stored as-is (plaintext) and
+/// protected only by file permissions (the settings file is forced 0600 in
+/// `atomic_write_private`). These shims exist so `engine/outline.rs` can call a
+/// single `dpapi_protect`/`dpapi_unprotect` surface on every platform — on
+/// Linux they are honest no-ops (encrypt:nothing, the value round-trips),
+/// which is exactly how the rest of the Linux store already keeps secrets.
+pub(crate) fn dpapi_protect(plaintext: &str) -> Result<String, String> {
+    Ok(plaintext.to_string())
+}
+
+pub(crate) fn dpapi_unprotect(stored: &str) -> Result<String, String> {
+    Ok(stored.to_string())
+}
+
 /// Writes `contents` to `path` atomically via a temporary file + rename.
 ///
 /// A crash or power loss mid-write can never leave a truncated file at `path`
