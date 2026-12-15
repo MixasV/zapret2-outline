@@ -33,8 +33,10 @@ release-pkg/
 v*-release/
 
 
-# Upstream Vendor Folders (Kept locally on development workstation)
-vendor/
+# Upstream Vendor Folders (kept in-repo: src-tauri/vendor/tg-ws-proxy is a Tauri
+# path dependency required in a clean checkout, not published on crates.io).
+# Base zapret2-gui tracks src-tauri/vendor; keeping it gitignored broke the
+# GitHub Actions release build ('no matching package tg-ws-proxy-rs').
 zapret-discord-youtube-main/
 zapret2 releases/
 zapret2-master/
