@@ -1628,9 +1628,9 @@ pub async fn remove_outline_server(state: tauri::State<'_, AppState>, id: String
 pub async fn set_outline_mode(state: tauri::State<'_, AppState>, mode: String) -> Result<crate::engine::outline::OutlineStatus, String> {
     let outline = state.outline.clone();
     let parsed = match mode.to_lowercase().as_str() {
-        "off" => crate::platform::settings::OutlineMode::Off,
-        "antispam_priority" => crate::platform::settings::OutlineMode::AntidpiPriority,
-        "outline_priority" => crate::platform::settings::OutlineMode::OutlinePriority,
+        "off" | "disabled" => crate::platform::settings::OutlineMode::Off,
+        "antidpi_priority" | "antispam_priority" | "antidpi" => crate::platform::settings::OutlineMode::AntidpiPriority,
+        "outline_priority" | "outline" => crate::platform::settings::OutlineMode::OutlinePriority,
         _ => return Err(format!("Unknown outline mode: {mode}")),
     };
     let _ = crate::platform::settings::update_settings(|s| s.outline_mode = parsed);

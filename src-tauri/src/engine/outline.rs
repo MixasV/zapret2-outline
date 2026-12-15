@@ -117,7 +117,7 @@ impl OutlineManager {
     /// Adds/updates an Outline key from a raw `ss://` URI. Validates the URI
     /// parses, stores it DPAPI-encrypted, and persists to settings.
     pub fn set_server(&self, id: Option<String>, label: String, ss_url: String) -> Result<OutlineServer, String> {
-        let parsed = parse_ss_url(&ss_url)?;
+        let _ = parse_ss_url(&ss_url)?;
         let mut servers = self.servers.write();
         let id = id.unwrap_or_else(|| format!("outline-{}", std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs()));
@@ -268,11 +268,18 @@ fn parse_ss_url(raw: &str) -> Result<OutlineKeyParsed, String> {
         return Err("Outline key must start with ss://".into());
     }
     let rest = &url[5..];
-    let (auth, hostport) = rest.rsplit_once('@').ok_or("ss:// missing '@' (expected ss://<auth>@host:port)")?;
+    // Outline keys sometimes carry a human label after '#', or query
+    // params (e.g. ?outline=1&prefix=...) after the port. Strip everything
+    // after the first '?' or '#' from the authority part BEFORE splitting
+    // on '@' -- a trailing '#@host' or '?x=y@host' must NOT become the host.
+    let authority = rest.split(['?', '#']).next().unwrap_or(rest).trim();
+    let (auth, hostport) = authority.split_once('@').ok_or("ss:// missing '@' (expected ss://<auth>@host:port)")?;
+    // host:port may itself be followed by leftover path/query we already cut; trim again defensively.
     let (host, port) = hostport.rsplit_once(':').ok_or("ss:// missing host:port")?;
-    let port: u16 = port.parse().map_err(|_| "Outline key port is not a number")?;
+    let port: u16 = port.split(['/', '?', '#']).next().unwrap_or(port).parse().map_err(|_| "Outline key port is not a number")?;
     let (cipher, password) = decode_auth(auth)?;
     if host.is_empty() { return Err("Outline key host is empty".into()); }
+    if host.contains('@') { return Err("Outline key host still contains '@' (malformed key)".into()); }
     Ok(OutlineKeyParsed { host: host.to_string(), port, cipher, password })
 }
 
@@ -359,6 +366,14 @@ mod tests {
             ("example.com", 443, "aes-256-gcm", "password"));
         let legacy = parse_ss_url("ss://aes-256-gcm:password@example.com:443").unwrap();
         assert_eq!((legacy.host.as_str(), legacy.port), ("example.com", 443));
+    }
+
+    #[test]
+    fn parse_ss_url_handles_outline_label_and_query_block() {
+        // Real Outline key shape: ss://base64@host:port/?outline=1&prefix=...#@t.me/label
+        let k = "ss://Y2hhY2hhMjAtaWV0Zi1wb2x5MTMwNTp5cGoySGlKbVFIM0NOVU1obFZtaHpT@decr.zanity.net:59617/?outline=1&prefix=%16%03%03%40%00%02#@t.me/outlinecreative/Germany(250Gb)";
+        let r = parse_ss_url(k).expect("real outline key with query+label must parse");
+        assert_eq!((r.host.as_str(), r.port), ("decr.zanity.net", 59617));
     }
 
     #[test]

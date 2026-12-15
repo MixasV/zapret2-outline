@@ -46,12 +46,21 @@ export const OutlineView: React.FC = React.memo(() => {
     catch (e: any) { setError(typeof e === "string" ? e : String(e)); }
   };
 
+  const deriveLabel = (raw: string): string => {
+    const t = raw.trim();
+    // Outline convention: human label after the trailing '#', else last path
+    // segment, else the host portion, else first chars of the key.
+    if (t.includes("#")) { const h = t.split("#").pop()!.trim(); if (h) return h.slice(0, 48); }
+    if (t.includes("@")) { const hp = t.split("@").pop()!.split("?")[0].split("#")[0]; const host = hp.split(":")[0]; if (host) return host; }
+    return t.slice(0, 24);
+  };
   const doAddServer = async () => {
     if (!ssUrl.trim()) return;
     setAdding(true); setError(null);
     try {
+      const useLabel = label.trim() || deriveLabel(ssUrl);
       const st: OutlineStatus = await invoke("set_outline_server", {
-        id: null as string | null, label: label.trim() || ssUrl.trim().slice(0, 24), ssUrl: ssUrl.trim(),
+        id: null as string | null, label: useLabel, ssUrl: ssUrl.trim(),
       });
       setStatus(st); setSsUrl(""); setLabel("");
     } catch (e: any) { setError(typeof e === "string" ? e : String(e)); }
