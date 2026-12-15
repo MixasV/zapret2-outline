@@ -567,12 +567,37 @@ export interface Translations {
     presetsSub: string;
     dns: string;
     dnsSub: string;
+    /** Outline VPN second-pipe tab (zapret2-outline). */
+    outline: string;
+    outlineSub: string;
     diagnostics: string;
     diagnosticsSub: string;
     settings: string;
     settingsSub: string;
     simpleView: string;
     expertView: string;
+  };
+  /** Outline channel page (zapret2-outline): keys, priority, listener, checks. */
+  outline: {
+    addServer: string;
+    keyPlaceholder: string;
+    add: string;
+    remove: string;
+    checkAll: string;
+    checking: string;
+    mode: string;
+    modeAntidpi: string;
+    modeOutline: string;
+    modeOff: string;
+    listener: string;
+    start: string;
+    stop: string;
+    status: string;
+    label: string;
+    reachable: string;
+    unreachable: string;
+    neverChecked: string;
+    noneStored: string;
   };
   palette: {
     commands: string;

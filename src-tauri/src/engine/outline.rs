@@ -20,7 +20,8 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::engine::events::{EventSink, SinkSlot};
 use crate::engine::supervisor::SupervisorState;
-use crate::platform::settings::{OutlineCheckResult, OutlineMode, OutlineServer, load_settings, dpapi_protect, dpapi_unprotect};
+pub use crate::platform::settings::{OutlineCheckResult, OutlineMode, OutlineServer};
+use crate::platform::settings::{load_settings, dpapi_protect, dpapi_unprotect};
 
 /// Loopback-only default bind for the Outline SOCKS5 listener.
 pub const OUTLINE_DEFAULT_HOST: &str = "127.0.0.1";
@@ -163,8 +164,15 @@ impl OutlineManager {
         if port == 0 {
             return Err("Outline port is 0 — pick a real port before starting".into());
         }
-        let mut rt = self.runtime.lock();
-        if rt.listener.is_some() {
+        // Check-already-running + take none under the guard, but DROP the
+        // MutexGuard before any .await (the guard is !Send and holding it
+        // across TcpListener::bind().await makes this future !Send, which
+        // fails the tauri command Send-bound). Re-lock later to store task.
+        let already_running = {
+            let rt = self.runtime.lock();
+            rt.listener.is_some()
+        };
+        if already_running {
             return Err("Outline listener already running".into());
         }
         let addr = format!("{OUTLINE_DEFAULT_HOST}:{port}");
@@ -191,18 +199,29 @@ impl OutlineManager {
             }
             *state.write() = SupervisorState::Stopped;
         });
-        rt.listener = Some(task);
-        rt.shutdown_tx = Some(shutdown_tx);
+        {
+            let mut rt = self.runtime.lock();
+            rt.listener = Some(task);
+            rt.shutdown_tx = Some(shutdown_tx);
+        }
         *self.last_error.write() = None;
         Ok(())
     }
 
     pub async fn stop(&self) -> Result<(), String> {
-        let mut rt = self.runtime.lock();
-        if let Some(tx) = rt.shutdown_tx.take() {
+        // Take the shutdown sender and the join handle out from under the
+        // MutexGuard *before* any await: a parking_lot MutexGuard is not Send,
+        // and holding it across `task.await` would make this whole future
+        // !Send (which fails tauri command Send-bound-checker). Drop the guard
+        // first, await the task after.
+        let (shutdown_tx, task) = {
+            let mut rt = self.runtime.lock();
+            (rt.shutdown_tx.take(), rt.listener.take())
+        };
+        if let Some(tx) = shutdown_tx {
             let _ = tx.send(());
         }
-        if let Some(task) = rt.listener.take() {
+        if let Some(task) = task {
             let _ = task.await;
         }
         *self.listener_state.write() = SupervisorState::Stopped;

@@ -29,6 +29,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { DashboardView } from "./components/views/DashboardView";
 import { PresetsView } from "./components/views/PresetsView";
 import { DnsView } from "./components/views/DnsView";
+import { OutlineView } from "./components/OutlineView";
 import { DiagnosticsLogsView } from "./components/views/DiagnosticsLogsView";
 import { SettingsView } from "./components/views/SettingsView";
 import { AlertCircle, CheckCircle2, ShieldAlert, X } from "lucide-react";
@@ -1293,6 +1294,8 @@ setEngineDebug(cfg.engine_debug ?? false);
               onExpertModeChange={handleExpertModeChange}
             />
           )}
+
+          {activeTab === "outline" && <OutlineView />}
 
           {activeTab === "settings" && (
             <SettingsView

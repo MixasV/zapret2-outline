@@ -77,6 +77,10 @@ async fn main() {
             tgproxy.clone(),
         )));
 
+    // 2c. In-process Outline channel (loopback SOCKS5 endpoint + key store +
+    // ss-handshake checks). Always owned by the running instance (GUI or svc).
+    let outline = Arc::new(engine::outline::OutlineManager::new());
+
     // 3. Build Tauri v2 application
     tauri::Builder::default()
         .plugin(tauri_plugin_shell::init())
@@ -104,6 +108,7 @@ async fn main() {
             // so there is nothing holding files for install_update to gate on.
             sidecars: Vec::new(),
             tgproxy: tgproxy_backend,
+            outline,
             classifier_lock: Arc::new(tokio::sync::Mutex::new(())),
             classifier_cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             classifier_restored: Arc::new(parking_lot::Mutex::new(None)),
@@ -288,6 +293,22 @@ async fn main() {
                     let tgproxy = tgproxy_auto.read().clone();
                     if let Err(e) = tgproxy.start().await {
                         eprintln!("Warning: Failed to auto-start Telegram proxy: {}", e);
+                    }
+                }
+                // Outline channel autostart (mirror the Telegram block): if a
+                // mode is selected and a port is set, bring the in-process
+                // loopback SOCKS5 listener up so the "second pipe" exists even
+                // when the app was started minimised/autostart.
+                let outline_auto = handle
+                    .state::<crate::commands::AppState>()
+                    .outline
+                    .clone();
+                let outline_settings = crate::platform::settings::load_settings();
+                if outline_settings.outline_mode != crate::platform::settings::OutlineMode::Off
+                    && outline_settings.outline_port > 0
+                {
+                    if let Err(e) = outline_auto.start().await {
+                        eprintln!("Warning: Failed to auto-start Outline listener: {}", e);
                     }
                 }
             });
@@ -579,6 +600,12 @@ async fn main() {
             commands::set_tgproxy_mode,
             commands::test_tgproxy_connection,
             commands::set_tgproxy_lan,
+            commands::get_outline_status,
+            commands::set_outline_server,
+            commands::remove_outline_server,
+            commands::set_outline_mode,
+            commands::check_outline_servers,
+            commands::set_outline_listener,
             commands::benchmark_youtube_speed,
             commands::sync_remote_lists,
             commands::check_for_updates,

@@ -447,3 +447,26 @@ export interface ClassifierSession {
   strategy_id: string | null;
   target: string;
 }
+
+export interface OutlineCheckResult {
+  checked_at: number;
+  reachable: boolean;
+  detail: string;
+}
+
+export interface OutlineServerView {
+  id: string;
+  label: string;
+  has_ss_url: boolean;
+  last_check: OutlineCheckResult | null;
+}
+
+export interface OutlineStatus {
+  mode: string;
+  listener_host: string;
+  listener_port: number;
+  listener_state: string;
+  servers: OutlineServerView[];
+  last_error: string | null;
+  trip_count: number;
+}

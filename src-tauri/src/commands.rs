@@ -57,6 +57,10 @@ pub struct AppState {
     /// Where the Telegram bridge runs: in-process or inside zapret2-svc.exe.
     /// Swapped to Remote when the GUI attaches to a running service.
     pub tgproxy: Arc<parking_lot::RwLock<crate::svc_client::TgproxyBackend>>,
+    /// The in-process Outline VPN channel (loopback SOCKS5 listener +
+    /// per-key ss:// storage + reachability checks). Always local to the
+    /// running GUI/service instance that owns the settings.
+    pub outline: Arc<crate::engine::outline::OutlineManager>,
     /// Block classifier (§4.2): process-local cycle lock (a second
     /// parallel classify_target is rejected), the cancel flag the
     /// probe orchestration polls between legs, and the one-shot
@@ -1587,6 +1591,67 @@ pub async fn get_update_prefs() -> Result<crate::platform::updater::UpdatePrefs,
 #[tauri::command]
 pub async fn set_auto_update_enabled(enable: bool) -> Result<bool, String> {
     crate::platform::updater::set_auto_update_enabled(enable)
+}
+
+// ---------------------------------------------------------------------------
+// Outline VPN channel (second pipe in the same window)
+// ---------------------------------------------------------------------------
+
+/// Snapshot of the in-process Outline channel (mode, listener, stored keys).
+#[tauri::command]
+pub async fn get_outline_status(state: tauri::State<'_, AppState>) -> Result<crate::engine::outline::OutlineStatus, String> {
+    let outline = state.outline.clone();
+    Ok(outline.status())
+}
+
+/// Persist an Outline key (`ss://cipher:pass@host:port` or RFC base64 form)
+/// and enable the channel (mode = AntidpiPriority|OutlinePriority|Off).
+/// label is the display name in the list.
+#[tauri::command]
+pub async fn set_outline_server(state: tauri::State<'_, AppState>, id: Option<String>, label: String, ss_url: String) -> Result<crate::engine::outline::OutlineStatus, String> {
+    let outline = state.outline.clone();
+    let _ = outline.set_server(id, label, ss_url);
+    Ok(outline.status())
+}
+
+/// Remove a stored Outline key by id.
+#[tauri::command]
+pub async fn remove_outline_server(state: tauri::State<'_, AppState>, id: String) -> Result<crate::engine::outline::OutlineStatus, String> {
+    let outline = state.outline.clone();
+    let _ = outline.remove_server(&id);
+    Ok(outline.status())
+}
+
+/// Set which pipe is default (off|antidpi_priority|outline_priority) and
+/// persist to app_settings.json.
+#[tauri::command]
+pub async fn set_outline_mode(state: tauri::State<'_, AppState>, mode: String) -> Result<crate::engine::outline::OutlineStatus, String> {
+    let outline = state.outline.clone();
+    let parsed = match mode.to_lowercase().as_str() {
+        "off" => crate::platform::settings::OutlineMode::Off,
+        "antispam_priority" => crate::platform::settings::OutlineMode::AntidpiPriority,
+        "outline_priority" => crate::platform::settings::OutlineMode::OutlinePriority,
+        _ => return Err(format!("Unknown outline mode: {mode}")),
+    };
+    let _ = crate::platform::settings::update_settings(|s| s.outline_mode = parsed);
+    let _ = outline.set_mode(parsed);
+    Ok(outline.status())
+}
+
+/// Probe every stored Outline key with a real ss-handshake (not TCP-open).
+#[tauri::command]
+pub async fn check_outline_servers(state: tauri::State<'_, AppState>) -> Result<Vec<crate::engine::outline::OutlineCheckResult>, String> {
+    let outline = state.outline.clone();
+    Ok(outline.check_all().await)
+}
+
+/// Start/stop the in-process loopback SOCKS5 listener (127.0.0.1:outline_port)
+/// that is the Outline pipe endpoint. Auto-started when outline_mode != Off.
+#[tauri::command]
+pub async fn set_outline_listener(state: tauri::State<'_, AppState>, enabled: bool) -> Result<crate::engine::outline::OutlineStatus, String> {
+    let outline = state.outline.clone();
+    if enabled { let _ = outline.start().await; } else { let _ = outline.stop().await; }
+    Ok(outline.status())
 }
 
 /// Minimizes the application window.

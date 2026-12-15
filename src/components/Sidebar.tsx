@@ -21,6 +21,7 @@ export type NavTab =
   | "dashboard"
   | "presets"
   | "dns"
+  | "outline"
   | "diagnostics"
   | "settings";
 
@@ -72,6 +73,12 @@ export const Sidebar: React.FC<SidebarProps> = React.memo(
         label: t.nav.dns,
         sub: t.nav.dnsSub,
         icon: <Globe2 className="h-4 w-4" />,
+      },
+      {
+        id: "outline",
+        label: t.nav.outline,
+        sub: t.nav.outlineSub,
+        icon: <Layers className="h-4 w-4" />,
       },
       {
         id: "diagnostics",
