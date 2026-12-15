@@ -167,6 +167,9 @@ pub struct AppSettings {
     pub custom_dns: Vec<CustomDnsEntry>,
     pub last_strategy_id: Option<String>,
     pub auto_start_bypass: bool,
+    /// Whether the Outline SOCKS5 listener port is enabled (0 = disabled).
+    #[serde(default = "default_outline_port")]
+    pub outline_port: u16,
     /// Whether Windows toast notifications are shown for engine events.
     #[serde(default = "default_true")]
     pub notifications_enabled: bool,
@@ -306,6 +309,10 @@ fn default_tgproxy_port() -> u16 {
     1443
 }
 
+fn default_outline_port() -> u16 {
+    1080
+}
+
 fn default_tgproxy_mode() -> String {
     "auto".to_string()
 }
@@ -343,6 +350,7 @@ impl Default for AppSettings {
             antidpi_domains: Vec::new(),
             outline_domains: Vec::new(),
             outline_exclude_domains: Vec::new(),
+            outline_port: default_outline_port(),
             dns_split_custom_domains: Vec::new(),
             smart_hosts_enabled: false,
             smart_hosts_sources: default_smart_hosts_sources(),
@@ -399,7 +407,7 @@ const DPAPI_PREFIX: &str = "dpapi:";
 
 /// Protects `plaintext` with DPAPI (current user + machine) for at-rest
 /// storage. Returns the `"dpapi:<hex>"` envelope for the settings file.
-fn dpapi_protect(plaintext: &str) -> Result<String, String> {
+pub(crate) fn dpapi_protect(plaintext: &str) -> Result<String, String> {
     let bytes = plaintext.as_bytes();
     let blob_in = CRYPT_INTEGER_BLOB {
         cbData: bytes.len() as u32,
@@ -438,7 +446,7 @@ fn dpapi_protect(plaintext: &str) -> Result<String, String> {
 }
 
 /// Unwraps a `"dpapi:<hex>"` envelope produced by [`dpapi_protect`].
-fn dpapi_unprotect(stored: &str) -> Result<String, String> {
+pub(crate) fn dpapi_unprotect(stored: &str) -> Result<String, String> {
     let hex = stored
         .strip_prefix(DPAPI_PREFIX)
         .ok_or_else(|| "not a dpapi envelope".to_string())?;

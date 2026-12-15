@@ -33,6 +33,7 @@ tokio-rustls = { version = "0.26", default-features = false, features = ["tls12"
 webpki-roots = "0.26"
 parking_lot = "0.12"
 thiserror = "1.0"
+base64 = "0.22"
 # rand: OsRng for the Telegram bridge secret. sha2/zip/hex: streaming
 # download integrity + archive extraction for the auto-update pipeline
 # (updater.rs). NOTE: sha2 is "0.10" — there is no sha2 1.x on crates.io.

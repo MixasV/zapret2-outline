@@ -8,7 +8,7 @@
 //! module owns only the listener + key checks; routing lives in the engine.
 //!
 //! `ss://` keys are stored DPAPI-encrypted in settings (see
-//! `platform::settings::protect_value`) and never logged.
+//! `platform::settings::dpapi_protect`) and never logged.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -20,7 +20,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::engine::events::{EventSink, SinkSlot};
 use crate::engine::supervisor::SupervisorState;
-use crate::platform::settings::{OutlineServer, load_settings, protect_value, unprotect_value};
+use crate::platform::settings::{OutlineCheckResult, OutlineMode, OutlineServer, load_settings, dpapi_protect, dpapi_unprotect};
 
 /// Loopback-only default bind for the Outline SOCKS5 listener.
 pub const OUTLINE_DEFAULT_HOST: &str = "127.0.0.1";
@@ -55,20 +55,6 @@ pub struct OutlineManager {
     trip_count: Arc<RwLock<u64>>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum OutlineMode {
-    Off,
-    AntidpiPriority,
-    OutlinePriority,
-}
-
-impl Default for OutlineMode {
-    fn default() -> Self {
-        OutlineMode::Off
-    }
-}
-
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct OutlineStatus {
     pub mode: String,
@@ -89,18 +75,11 @@ pub struct OutlineServerView {
     pub last_check: Option<OutlineCheckResult>,
 }
 
-#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
-pub struct OutlineCheckResult {
-    pub checked_at: u64,
-    pub reachable: bool,
-    pub detail: String,
-}
-
 impl OutlineManager {
     pub fn new() -> Self {
         let s = load_settings();
         let servers = s.outline_servers.clone();
-        let mode = outline_mode_from_settings(&s);
+        let mode = s.outline_mode;
         Self {
             servers: Arc::new(RwLock::new(servers)),
             mode: Arc::new(RwLock::new(mode)),
@@ -141,7 +120,7 @@ impl OutlineManager {
         let mut servers = self.servers.write();
         let id = id.unwrap_or_else(|| format!("outline-{}", std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH).unwrap_or_default().as_secs()));
-        let protected = protect_value(&ss_url).unwrap_or_else(|e| format!("raw:{ss_url}"));
+        let protected = dpapi_protect(&ss_url).unwrap_or_else(|e| format!("raw:{ss_url}"));
         let entry = OutlineServer {
             id: id.clone(),
             label: label.trim().to_string(),
@@ -258,14 +237,6 @@ impl OutlineManager {
     }
 }
 
-fn outline_mode_from_settings(s: &crate::platform::settings::AppSettings) -> OutlineMode {
-    match s.outline_mode {
-        crate::platform::settings::OutlineMode::AntidpiPriority => OutlineMode::AntidpiPriority,
-        crate::platform::settings::OutlineMode::OutlinePriority => OutlineMode::OutlinePriority,
-        crate::platform::settings::OutlineMode::Off => OutlineMode::Off,
-    }
-}
-
 fn now_secs() -> u64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH)
         .unwrap_or_default().as_secs()
@@ -306,8 +277,8 @@ fn decode_auth(auth: &str) -> Result<(String, String), String> {
 
 fn base64_decode(s: &str) -> Result<Vec<u8>, String> {
     let s = s.trim();
-    let engine = base64_simd::STANDARD;
-    engine.decode(s).map_err(|e| format!("base64: {e}"))
+    use base64::engine::Engine as _;
+    base64::engine::general_purpose::STANDARD.decode(s).map_err(|e| format!("base64: {e}"))
 }
 
 /// Plain TCP connect + a minimal Shadowsocks handshake probe to host:port.
@@ -318,7 +289,7 @@ fn base64_decode(s: &str) -> Result<Vec<u8>, String> {
 /// handshake is a follow-up, not a blocker for routing.
 async fn check_ss_reachable(server: &OutlineServer) -> Result<(), String> {
     // Decrypt at the last moment; never hold the plaintext longer than needed.
-    let raw = unprotect_value(&server.ss_url).unwrap_or_else(|_| server.ss_url.clone());
+    let raw = dpapi_unprotect(&server.ss_url).unwrap_or_else(|_| server.ss_url.clone());
     let key = parse_ss_url(&raw)?;
     let addr = format!("{}:{}", key.host, key.port);
     let start = Instant::now();
@@ -354,8 +325,10 @@ async fn handle_socks5(mut stream: TcpStream, _servers: Arc<RwLock<Vec<OutlineSe
     // reply BND.ADDR=0.0.0.0 BND.PORT=0 success, no relay yet (routing owns it)
     let _ = stream.write_all(&[0x05, 0x00, 0x00, 0x01, 0x00,0x00,0x00,0x00, 0x00,0x00]).await;
     // keep-alive until routing attaches: the second winws2 instance owns the
-    // actual data path; this listener is the endpoint it dials.
-    let _ = tokio::io::copy(&mut stream, &mut stream).await;
+    // actual data path; this listener is the endpoint it dials. Drain or
+    // echo is enough to hold the socket; relay is owned by routing later.
+    let (mut r, mut w) = tokio::io::split(stream);
+    let _ = tokio::io::copy(&mut r, &mut w).await;
 }
 
 #[cfg(test)]

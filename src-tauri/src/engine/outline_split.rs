@@ -73,14 +73,15 @@ pub fn domain_in_exclude_list(domain: &str) -> bool {
 }
 
 /// Which channel a given (pid_path, domain) should ride, resolved from the
-/// three lists + the OutlineMode default. `None` = the exclude list (neither).
-pub enum Channel<'a> {
+/// three lists + the OutlineMode default. `Excluded` = the exclude list
+/// (neither).
+pub enum Channel {
     Antidpi,
     Outline,
     Excluded,
 }
 
-pub fn resolve_channel(pid_path: &str, domain: &str) -> Channel<'static> {
+pub fn resolve_channel(pid_path: &str, domain: &str) -> Channel {
     // Exclude list wins: gosuslugi rides neither, regardless of mode.
     if domain_in_exclude_list(domain) {
         return Channel::Excluded;

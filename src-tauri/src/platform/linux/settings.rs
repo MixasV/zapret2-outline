@@ -134,6 +134,9 @@ pub struct AppSettings {
     /// List of executable paths (lowercase) for per-app split tunneling.
     #[serde(default)]
     pub app_split_list: Vec<String>,
+    /// The Outline SOCKS5 listener port (0 = disabled).
+    #[serde(default = "default_outline_port")]
+    pub outline_port: u16,
     /// Outline integration: stored server keys (ss://), mode, per-app list,
     /// and per-domain lists. All default to off/empty so every pre-Outline
     /// settings file stays loadable (same `#[serde(default)]` contract the
@@ -301,6 +304,10 @@ fn default_tgproxy_port() -> u16 {
     1443
 }
 
+fn default_outline_port() -> u16 {
+    1080
+}
+
 fn default_tgproxy_mode() -> String {
     "auto".to_string()
 }
@@ -338,6 +345,7 @@ impl Default for AppSettings {
             antidpi_domains: Vec::new(),
             outline_domains: Vec::new(),
             outline_exclude_domains: Vec::new(),
+            outline_port: default_outline_port(),
             dns_split_custom_domains: Vec::new(),
             smart_hosts_enabled: false,
             smart_hosts_sources: default_smart_hosts_sources(),
