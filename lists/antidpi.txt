@@ -1,0 +1,37 @@
+# Сайты, которые НЕ блокируются из РФ и не требуют DPI-обхода, но НЕ грузятся
+# (провайдер/ТСПУ режет их, или они «тормозят» без обхода): едут через канал AntiDPI.
+# Добавляй домены суффиксами: googlevideo.com => любой *.googlevideo.com.
+youtube.com
+googlevideo.com
+ytimg.com
+nhacmp3youtube.com
+x.com
+twitter.com
+t.co
+discord.com
+discordapp.com
+discordapp.net
+cdn.discordapp.com
+media.discordapp.net
+discord.media
+steamstatic.com
+steamcommunity.com
+steampowered.com
+store.steampowered.com
+openai.com
+chatgpt.com
+oaistatic.com
+oaiusercontent.com
+gstatic.com
+googleapis.com
+yt3.ggpht.com
+googleusercontent.com
+recaptcha.net
+fastly.net
+cloudfront.net
+akamaihd.net
+edgesuite.net
+doubleclick.net
+google.com
+google.ru
+youtube-nocookie.com
